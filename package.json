@@ -1,0 +1,25 @@
+{
+  "name": "ethgas-x402-preconfirmation-client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "preconfirm": "tsx agentic-preconfirmation.ts"
+  },
+  "dependencies": {
+    "@x402/core": "^2.8.0",
+    "@x402/evm": "^2.8.0",
+    "@x402/extensions": "^2.8.0",
+    "dotenv": "^17.4.2",
+    "viem": "^2.37.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.7.2",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3"
+  }
+}
