@@ -81,14 +81,50 @@ function decodeBase64Json(encoded: string): unknown | undefined {
   }
 }
 
-function paymentFailureReason(response: Response): string | undefined {
-  const encoded = response.headers.get("payment-response");
-  if (!encoded) return undefined;
-  const payload = decodeBase64Json(encoded) as
-    | { errorReason?: unknown; errorMessage?: unknown }
-    | undefined;
-  const reason = payload?.errorReason ?? payload?.errorMessage;
-  return typeof reason === "string" ? reason : undefined;
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function failureReasonFromPayload(payload: unknown): string | undefined {
+  if (!isRecord(payload)) return undefined;
+
+  const error = payload.error;
+  if (typeof error === "string" && error) return error;
+  if (isRecord(error)) return failureReasonFromPayload(error);
+
+  const code =
+    typeof payload.errorReason === "string"
+      ? payload.errorReason
+      : typeof payload.code === "string"
+        ? payload.code
+        : undefined;
+  const message =
+    typeof payload.errorMessage === "string"
+      ? payload.errorMessage
+      : typeof payload.message === "string"
+        ? payload.message
+        : undefined;
+  return [code, message].filter(Boolean).join(": ") || undefined;
+}
+
+function paymentFailureReason(response: Response, body: unknown): string | undefined {
+  for (const name of ["payment-response", "payment-required"]) {
+    const encoded = response.headers.get(name);
+    if (!encoded) continue;
+    const reason = failureReasonFromPayload(decodeBase64Json(encoded));
+    if (reason) return reason;
+  }
+  return failureReasonFromPayload(body);
+}
+
+function fallbackFailureReason(status: number): string | undefined {
+  if (status === 412) {
+    return (
+      "PERMIT2_ALLOWANCE_REQUIRED: the payer's WETH allowance to canonical " +
+      "Permit2 is too small; approve sufficient WETH to Permit2, then retry"
+    );
+  }
+  return undefined;
 }
 
 function rejectApprovalSponsoringExtensions(extensions: object | undefined): void {
@@ -204,9 +240,12 @@ async function main() {
   logResponse(paidResponse, paidBody);
 
   if (!paidResponse.ok) {
-    const paymentError = paymentFailureReason(paidResponse);
+    const paymentError =
+      paymentFailureReason(paidResponse, paidBody) ??
+      fallbackFailureReason(paidResponse.status) ??
+      "the server provided no x402 or application error code";
     throw new Error(
-      `Paid retry failed with HTTP ${paidResponse.status}${paymentError ? ` (${paymentError})` : ""}: ${JSON.stringify(paidBody)}`,
+      `Paid retry failed: HTTP ${paidResponse.status} ${paidResponse.statusText}. Reason: ${paymentError}. Response: ${JSON.stringify(paidBody)}`,
     );
   }
 
