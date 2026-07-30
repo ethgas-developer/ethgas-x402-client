@@ -239,19 +239,15 @@ async function main() {
   const paidBody = await responseBody(paidResponse);
   logResponse(paidResponse, paidBody);
 
-  if (!paidResponse.ok) {
+  if (paidResponse.status !== 202) {
     const paymentError =
       paymentFailureReason(paidResponse, paidBody) ??
       fallbackFailureReason(paidResponse.status) ??
       "the server provided no x402 or application error code";
     throw new Error(
-      `Paid retry failed: HTTP ${paidResponse.status} ${paidResponse.statusText}. Reason: ${paymentError}. Response: ${JSON.stringify(paidBody)}`,
+      `Expected HTTP 202 after settlement broadcast, received ${paidResponse.status}${paymentError ? ` (${paymentError})` : ""}: ${JSON.stringify(paidBody)}`,
     );
   }
-
-  const settlement = httpClient.getPaymentSettleResponse((name) =>
-    paidResponse.headers.get(name),
-  );
 }
 
 main().catch((error: unknown) => {
